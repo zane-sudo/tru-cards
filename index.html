@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0f172a">
+  <title>TRU Cards</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- SPLASH -->
+    <div id="splash" class="screen active">
+      <div class="splash-content">
+        <div class="splash-icon">&#x1F4C7;</div>
+        <h1>TRU Cards</h1>
+        <p>Memorize Scripture, One Verse at a Time</p>
+        <div class="loader"></div>
+      </div>
+    </div>
+
+    <!-- HOME -->
+    <div id="home" class="screen">
+      <header class="home-header">
+        <h1>&#x1F4C7; TRU Cards</h1>
+        <button id="btn-search" class="icon-btn" aria-label="Search">&#x1F50D;</button>
+      </header>
+
+      <div class="stats-banner">
+        <div class="stat">
+          <span class="stat-value" id="stat-streak">0</span>
+          <span class="stat-label">Day Streak</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value" id="stat-reviewed">0</span>
+          <span class="stat-label">Reviewed</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value" id="stat-mastered">0</span>
+          <span class="stat-label">Memorized</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value" id="stat-total">0</span>
+          <span class="stat-label">Total</span>
+        </div>
+      </div>
+
+      <div class="home-actions">
+        <button id="btn-review" class="action-card primary">
+          <span class="action-icon">&#x1F4D6;</span>
+          <div>
+            <strong>Review Due</strong>
+            <span id="due-count">0 cards due</span>
+          </div>
+          <span class="arrow">&#x203A;</span>
+        </button>
+        <button id="btn-new" class="action-card">
+          <span class="action-icon">&#x2728;</span>
+          <div>
+            <strong>Learn New</strong>
+            <span>Discover new verses</span>
+          </div>
+          <span class="arrow">&#x203A;</span>
+        </button>
+        <button id="btn-feed" class="action-card">
+          <span class="action-icon">&#x1F4F1;</span>
+          <div>
+            <strong>Verse Feed</strong>
+            <span>Scroll through Scripture</span>
+          </div>
+          <span class="arrow">&#x203A;</span>
+        </button>
+        <button id="btn-browse" class="action-card">
+          <span class="action-icon">&#x1F4DA;</span>
+          <div>
+            <strong>Browse All</strong>
+            <span>Explore the collection</span>
+          </div>
+          <span class="arrow">&#x203A;</span>
+        </button>
+      </div>
+
+      <div id="daily-verse" class="daily-truth" style="display:none">
+        <h3>&#x2606; Verse of the Day</h3>
+        <p id="daily-verse-text"></p>
+        <button id="btn-daily-detail" class="link-btn">Read more &#x203A;</button>
+      </div>
+    </div>
+
+    <!-- REVIEW -->
+    <div id="review" class="screen">
+      <header class="review-header">
+        <button id="btn-back-review" class="icon-btn">&#x2190;</button>
+        <div class="progress-info">
+          <span id="review-progress">0/0</span>
+        </div>
+        <div class="progress-bar-container">
+          <div id="review-progress-bar" class="progress-bar"></div>
+        </div>
+      </header>
+
+      <div id="card-container" class="card-container">
+        <div id="flashcard" class="flashcard">
+          <div class="card-front">
+            <div id="card-verse-text" class="verse-text"></div>
+            <div class="tap-hint" id="tap-hint">Tap to reveal citation</div>
+          </div>
+          <!-- Reveal: Citation + rating -->
+          <div class="card-reveal" id="card-reveal" style="display:none">
+            <div class="card-citation">
+              <span id="card-citation" class="card-verse-ref"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="rating-buttons" class="rating-buttons" style="display:none">
+        <button class="rate-btn rate-again" data-rating="0">
+          <span class="rate-label">Again</span>
+          <span class="rate-time">&lt;1m</span>
+        </button>
+        <button class="rate-btn rate-hard" data-rating="1">
+          <span class="rate-label">Hard</span>
+          <span class="rate-time" id="rate-hard-time">6m</span>
+        </button>
+        <button class="rate-btn rate-good" data-rating="2">
+          <span class="rate-label">Good</span>
+          <span class="rate-time" id="rate-good-time">10m</span>
+        </button>
+        <button class="rate-btn rate-easy" data-rating="3">
+          <span class="rate-label">Easy</span>
+          <span class="rate-time" id="rate-easy-time">4d</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- FEED (infinite scroll) -->
+    <div id="feed" class="screen">
+      <header class="feed-header">
+        <button id="btn-back-feed" class="icon-btn">&#x2190;</button>
+        <h2>Verse Feed</h2>
+      </header>
+      <div id="feed-list" class="feed-list"></div>
+      <div id="feed-toast" class="feed-toast"></div>
+    </div>
+
+    <!-- BROWSE -->
+    <div id="browse" class="screen">
+      <header class="browse-header">
+        <button id="btn-back-browse" class="icon-btn">&#x2190;</button>
+        <div class="search-bar">
+          <input type="text" id="search-input" placeholder="Search verses..." autocomplete="off">
+        </div>
+      </header>
+      <div id="book-filter" class="tag-filter"></div>
+      <div id="translation-filter" class="tag-filter translation-filter"></div>
+      <div id="browse-list" class="browse-list"></div>
+    </div>
+
+    <!-- DETAIL -->
+    <div id="detail" class="screen">
+      <header class="detail-header">
+        <button id="btn-back-detail" class="icon-btn">&#x2190;</button>
+        <span>Verse Detail</span>
+      </header>
+      <div id="detail-content" class="detail-content"></div>
+    </div>
+
+    <!-- SEARCH OVERLAY -->
+    <div id="search-overlay" class="search-overlay" style="display:none">
+      <div class="search-overlay-header">
+        <input type="text" id="global-search" placeholder="Search verses..." autofocus>
+        <button id="btn-close-search" class="icon-btn">&#x2715;</button>
+      </div>
+      <div id="search-results" class="search-results"></div>
+    </div>
+
+    <!-- SESSION COMPLETE -->
+    <div id="session-complete" class="screen">
+      <div class="complete-content">
+        <div class="complete-icon">&#x1F389;</div>
+        <h2>Session Complete!</h2>
+        <p id="session-summary"></p>
+        <div class="complete-stats">
+          <div class="complete-stat">
+            <span class="complete-stat-value" id="session-reviewed">0</span>
+            <span class="complete-stat-label">Reviewed</span>
+          </div>
+          <div class="complete-stat">
+            <span class="complete-stat-value" id="session-correct">0</span>
+            <span class="complete-stat-label">Remembered</span>
+          </div>
+        </div>
+        <button id="btn-continue" class="primary-btn">Continue Learning</button>
+        <button id="btn-go-home" class="secondary-btn">Back to Home</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
