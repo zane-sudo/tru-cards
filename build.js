@@ -162,12 +162,16 @@ function parseFrontmatter(raw) {
   }
 
   // Extract verse(s) - handle both singular and array forms
+  // Prioritize singular 'verse:' as the primary verse when both exist
   const verseSingle = yaml.match(/^verse:\s*["']?(.*?)["']?\s*$/m);
   const versesSection = yaml.match(/^verses:\s*\r?\n((?:\s+-\s+.*\r?\n?)*)/m);
-  if (versesSection) {
+  if (verseSingle) {
+    const arr = versesSection
+      ? versesSection[1].match(/-\s+(.*)/g)?.map(v => v.replace(/^-\s+/, '').replace(/^["']|["']$/g, '').trim()) || []
+      : [];
+    result.verses = [verseSingle[1], ...arr.filter(v => v !== verseSingle[1])];
+  } else if (versesSection) {
     result.verses = versesSection[1].match(/-\s+(.*)/g)?.map(v => v.replace(/^-\s+/, '').replace(/^["']|["']$/g, '').trim()) || [];
-  } else if (verseSingle) {
-    result.verses = [verseSingle[1]];
   }
 
   return result;
@@ -251,7 +255,7 @@ function buildTruCard(filePath, fileName) {
 
     // Fallback: try blockquote verse text if no embed resolved
     if (!verseText) {
-      verseText = extractBlockquoteVerse(content);
+      verseText = cleanVerseContent(extractBlockquoteVerse(content));
       // Try to get citation from YAML verses field
       if (fm.verses && fm.verses.length > 0) {
         citation = fm.verses[0];
