@@ -312,8 +312,31 @@ body {
 .verse-text p {
   margin-bottom: 8px;
 }
+.card-tru-title {
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text);
+  text-align: center;
+  padding: 30px 10px;
+}
+.card-tru-details {
+  padding: 16px 20px 8px;
+  border-top: 1px solid var(--surface);
+}
+.card-tru-details .card-section {
+  margin-bottom: 12px;
+}
+.card-tru-details h3 {
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
 #card-truth {
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1.65;
   color: var(--text-secondary);
 }
@@ -322,7 +345,7 @@ body {
   padding: 0;
 }
 #card-keypoints li {
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.5;
   color: var(--text-secondary);
   padding: 4px 0 4px 16px;
@@ -333,6 +356,14 @@ body {
   color: var(--accent);
   position: absolute;
   left: 0;
+}
+.mode-divider {
+  padding: 20px 20px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--accent);
 }
 
 /* Rating buttons */

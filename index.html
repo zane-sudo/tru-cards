@@ -86,6 +86,24 @@
           </div>
           <span class="arrow">&#x203A;</span>
         </button>
+
+        <div class="mode-divider"><span>TRU Review</span></div>
+        <button id="btn-tru-review" class="action-card">
+          <span class="action-icon">&#x1F4D6;</span>
+          <div>
+            <strong>Review Truths</strong>
+            <span id="tru-due-count">0 truths due</span>
+          </div>
+          <span class="arrow">&#x203A;</span>
+        </button>
+        <button id="btn-tru-new" class="action-card">
+          <span class="action-icon">&#x2728;</span>
+          <div>
+            <strong>Learn New Truths</strong>
+            <span>Discover new truths</span>
+          </div>
+          <span class="arrow">&#x203A;</span>
+        </button>
       </div>
 
       <div id="daily-verse" class="daily-truth" style="display:none">
@@ -110,13 +128,25 @@
       <div id="card-container" class="card-container">
         <div id="flashcard" class="flashcard">
           <div class="card-front">
+            <h2 id="card-tru-title" class="card-tru-title" style="display:none"></h2>
             <div id="card-verse-text" class="verse-text"></div>
             <div class="tap-hint" id="tap-hint">Tap to reveal citation</div>
           </div>
-          <!-- Reveal: Citation + rating -->
+          <!-- Reveal: Citation -->
           <div class="card-reveal" id="card-reveal" style="display:none">
             <div class="card-citation">
               <span id="card-citation" class="card-verse-ref"></span>
+            </div>
+          </div>
+          <!-- TRU details: truth explanation + key points -->
+          <div id="card-tru-details" class="card-tru-details" style="display:none">
+            <div class="card-section" id="card-truth-section" style="display:none">
+              <h3>Truth</h3>
+              <p id="card-truth"></p>
+            </div>
+            <div class="card-section" id="card-kp-section" style="display:none">
+              <h3>Key Points</h3>
+              <ul id="card-keypoints"></ul>
             </div>
           </div>
         </div>

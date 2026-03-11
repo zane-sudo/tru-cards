@@ -144,22 +144,163 @@ function buildVerseCard(key) {
   }
 }
 
-// --- Main ---
-indexBibleFiles();
-const referencedKeys = collectReferencedVerses();
+// Parse YAML frontmatter from a TRU file
+function parseFrontmatter(raw) {
+  const m = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!m) return {};
+  const yaml = m[1];
+  const result = {};
 
-const cards = [];
-let skipped = 0;
-for (const key of referencedKeys) {
-  const card = buildVerseCard(key);
-  if (card) {
-    cards.push(card);
-  } else {
-    skipped++;
+  // Extract title
+  const titleMatch = yaml.match(/^title:\s*["']?(.*?)["']?\s*$/m);
+  if (titleMatch) result.title = titleMatch[1];
+
+  // Extract tags as array
+  const tagsSection = yaml.match(/^tags:\s*\r?\n((?:\s+-\s+.*\r?\n?)*)/m);
+  if (tagsSection) {
+    result.tags = tagsSection[1].match(/-\s+(.*)/g)?.map(t => t.replace(/^-\s+/, '').replace(/^["']|["']$/g, '').trim()) || [];
+  }
+
+  // Extract verse(s) - handle both singular and array forms
+  const verseSingle = yaml.match(/^verse:\s*["']?(.*?)["']?\s*$/m);
+  const versesSection = yaml.match(/^verses:\s*\r?\n((?:\s+-\s+.*\r?\n?)*)/m);
+  if (versesSection) {
+    result.verses = versesSection[1].match(/-\s+(.*)/g)?.map(v => v.replace(/^-\s+/, '').replace(/^["']|["']$/g, '').trim()) || [];
+  } else if (verseSingle) {
+    result.verses = [verseSingle[1]];
+  }
+
+  return result;
+}
+
+// Extract a markdown section by heading name(s)
+function extractSection(content, headingNames) {
+  for (const name of headingNames) {
+    const re = new RegExp(`^##\\s+${name}\\s*\\r?\\n([\\s\\S]*?)(?=^##\\s|$(?!\\r?\\n))`, 'm');
+    const m = content.match(re);
+    if (m) return m[1].trim();
+  }
+  return '';
+}
+
+// Extract key points as array of strings
+function extractKeyPoints(content) {
+  const section = extractSection(content, ['Key Points']);
+  if (!section) return [];
+  return section.split(/\r?\n/)
+    .filter(line => /^\s*[-*]\s+/.test(line))
+    .map(line => line.replace(/^\s*[-*]\s+/, '').replace(/\*\*(.*?)\*\*/g, '$1').trim())
+    .filter(Boolean);
+}
+
+// Extract inline blockquote verse text (for files without ![[]] embeds)
+function extractBlockquoteVerse(content) {
+  const section = extractSection(content, ['Verse\\(s\\)', 'Verses?', 'Biblical Basis']);
+  if (!section) return '';
+  const lines = section.split(/\r?\n/).filter(l => l.startsWith('>'));
+  if (lines.length === 0) return '';
+  return lines.map(l => l.replace(/^>\s*/, '')).join('\n').trim();
+}
+
+// Slugify a TRU filename into a stable ID
+function slugify(str) {
+  return str.toLowerCase()
+    .replace(/^tru-\s*/i, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 80);
+}
+
+// Build a TRU card from a TRU file
+function buildTruCard(filePath, fileName) {
+  try {
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    const fm = parseFrontmatter(raw);
+    if (!fm.title) return null;
+
+    // Get content after frontmatter
+    const contentStart = raw.indexOf('---', raw.indexOf('---') + 3);
+    const content = contentStart >= 0 ? raw.slice(contentStart + 3) : raw;
+
+    // Extract truth explanation and key points
+    const truth = extractSection(content, ['Truth', 'Explanation'])
+      .replace(/\*\*(.*?)\*\*/g, '$1')
+      .replace(/\*(.*?)\*/g, '$1')
+      .trim();
+    const keyPoints = extractKeyPoints(content);
+
+    // Find the first embedded verse link
+    const embedMatch = content.match(/!\[\[(.*?)\]\]/);
+    let verseText = '';
+    let citation = '';
+    let translation = '';
+    let book = '';
+
+    if (embedMatch) {
+      const linkName = embedMatch[1].split('|')[0].trim();
+      const entry = verseFileIndex[linkName];
+      if (entry) {
+        const verseRaw = fs.readFileSync(entry.fullPath, 'utf-8').trim();
+        verseText = cleanVerseContent(verseRaw);
+        const parsed = parseVerseFilename(linkName);
+        citation = parsed.citation;
+        translation = parsed.translation;
+        book = entry.book;
+      }
+    }
+
+    // Fallback: try blockquote verse text if no embed resolved
+    if (!verseText) {
+      verseText = extractBlockquoteVerse(content);
+      // Try to get citation from YAML verses field
+      if (fm.verses && fm.verses.length > 0) {
+        citation = fm.verses[0];
+      }
+    }
+
+    // Skip if we have no verse at all
+    if (!verseText && !citation) return null;
+
+    return {
+      id: 'tru-' + slugify(fileName.replace('.md', '')),
+      title: fm.title,
+      truth,
+      keyPoints,
+      verseText: verseText || '',
+      citation,
+      translation,
+      book,
+      tags: fm.tags || []
+    };
+  } catch (e) {
+    return null;
   }
 }
 
-// Sort by book order (canonical Bible order)
+// Build all TRU cards
+function buildAllTruCards() {
+  console.log(`\nBuilding TRU cards from: ${TRUTHS_DIR}`);
+  const files = fs.readdirSync(TRUTHS_DIR).filter(f => f.endsWith('.md') && f.startsWith('TRU-'));
+  const truCards = [];
+  let truSkipped = 0;
+
+  for (const file of files) {
+    const card = buildTruCard(path.join(TRUTHS_DIR, file), file);
+    if (card) {
+      truCards.push(card);
+    } else {
+      truSkipped++;
+    }
+  }
+
+  // Sort alphabetically by title
+  truCards.sort((a, b) => a.title.localeCompare(b.title));
+
+  console.log(`Built ${truCards.length} TRU cards (${truSkipped} skipped)`);
+  return truCards;
+}
+
+// Canonical Bible book order
 const BOOK_ORDER = [
   'Genesis', 'Exodus', 'Leviticus', 'Numbers', 'Deuteronomy',
   'Joshua', 'Judges', 'Ruth', 'I Samuel', 'II Samuel',
@@ -177,18 +318,37 @@ const BOOK_ORDER = [
   'III John', 'Jude', 'Revelation'
 ];
 
-cards.sort((a, b) => {
+// --- Main ---
+indexBibleFiles();
+const referencedKeys = collectReferencedVerses();
+
+const verseCards = [];
+let skipped = 0;
+for (const key of referencedKeys) {
+  const card = buildVerseCard(key);
+  if (card) {
+    verseCards.push(card);
+  } else {
+    skipped++;
+  }
+}
+
+verseCards.sort((a, b) => {
   const ai = BOOK_ORDER.indexOf(a.book);
   const bi = BOOK_ORDER.indexOf(b.book);
   return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
 });
 
+const truCards = buildAllTruCards();
+
 // Stats
-const books = new Set(cards.map(c => c.book));
-const translations = new Set(cards.filter(c => c.translation).map(c => c.translation));
-console.log(`\nBuilt ${cards.length} verse cards (${skipped} skipped)`);
-console.log(`Books: ${books.size} (${[...books].join(', ')})`);
+const books = new Set(verseCards.map(c => c.book));
+const translations = new Set(verseCards.filter(c => c.translation).map(c => c.translation));
+console.log(`\nVerse cards: ${verseCards.length} (${skipped} skipped)`);
+console.log(`TRU cards: ${truCards.length}`);
+console.log(`Books: ${books.size}`);
 console.log(`Translations: ${translations.size} (${[...translations].join(', ')})`);
 
-fs.writeFileSync(OUTPUT_FILE, JSON.stringify(cards, null, 0));
+const output = { verseCards, truCards };
+fs.writeFileSync(OUTPUT_FILE, JSON.stringify(output, null, 0));
 console.log(`Written to ${OUTPUT_FILE} (${(fs.statSync(OUTPUT_FILE).size / 1024).toFixed(0)} KB)`);

@@ -14,12 +14,14 @@
 
   // --- State ---
   let allCards = [];
+  let truCards = [];
   let srsData = {};
   let sessionQueue = [];
   let sessionIndex = 0;
   let sessionStats = { reviewed: 0, correct: 0 };
   let currentMode = 'review';
-  let revealed = false; // false=verse text only, true=citation revealed
+  let revealPhase = 0; // 0=front only, 1=verse revealed (tru) or citation revealed (verse), 2=all revealed (tru)
+  let activeCardType = 'verse'; // 'verse' or 'tru'
   let activeBook = null;
   let activeTranslation = null;
   let feedCards = [];
@@ -122,24 +124,28 @@
     return srsData[cardId] || SM2.defaultCard();
   }
 
-  function getDueCards() {
+  function getDueCards(pool) {
+    pool = pool || allCards;
     const now = Date.now();
-    return allCards.filter(c => {
+    return pool.filter(c => {
       const srs = srsData[c.id];
       return srs && srs.due <= now && srs.reps > 0;
     });
   }
 
-  function getNewCards() {
-    return allCards.filter(c => !srsData[c.id] || srsData[c.id].reps === 0);
+  function getNewCards(pool) {
+    pool = pool || allCards;
+    return pool.filter(c => !srsData[c.id] || srsData[c.id].reps === 0);
   }
 
-  function getMasteredCount() {
-    return Object.values(srsData).filter(s => s.interval >= 21).length;
+  function getMasteredCount(pool) {
+    pool = pool || allCards;
+    return pool.filter(c => srsData[c.id] && srsData[c.id].interval >= 21).length;
   }
 
-  function getReviewedCount() {
-    return Object.keys(srsData).filter(id => srsData[id].reps > 0).length;
+  function getReviewedCount(pool) {
+    pool = pool || allCards;
+    return pool.filter(c => srsData[c.id] && srsData[c.id].reps > 0).length;
   }
 
   function getCardStatus(cardId) {
@@ -179,11 +185,16 @@
     document.getElementById('stat-streak').textContent = streak.count;
     document.getElementById('stat-reviewed').textContent = getReviewedCount();
     document.getElementById('stat-mastered').textContent = getMasteredCount();
-    document.getElementById('stat-total').textContent = allCards.length;
+    document.getElementById('stat-total').textContent = allCards.length + truCards.length;
     document.getElementById('due-count').textContent = due.length + ' cards due';
 
     const reviewBtn = document.getElementById('btn-review');
     reviewBtn.classList.toggle('primary', due.length > 0);
+
+    // TRU stats
+    const truDue = getDueCards(truCards);
+    const truDueEl = document.getElementById('tru-due-count');
+    if (truDueEl) truDueEl.textContent = truDue.length + ' truths due';
 
     // Daily verse
     const dailyEl = document.getElementById('daily-verse');
@@ -203,18 +214,22 @@
     sessionIndex = 0;
     sessionStats = { reviewed: 0, correct: 0 };
 
-    if (mode === 'review') {
-      const due = getDueCards();
+    const isTru = mode === 'truReview' || mode === 'truNew';
+    activeCardType = isTru ? 'tru' : 'verse';
+    const pool = isTru ? truCards : allCards;
+
+    if (mode === 'review' || mode === 'truReview') {
+      const due = getDueCards(pool);
       sessionQueue = shuffle(due).slice(0, MAX_REVIEW_SESSION);
       if (sessionQueue.length === 0) {
-        startSession('new');
+        startSession(isTru ? 'truNew' : 'new');
         return;
       }
-    } else if (mode === 'new') {
-      const newCards = getNewCards();
-      sessionQueue = shuffle(newCards).slice(0, NEW_CARDS_PER_SESSION);
+    } else if (mode === 'new' || mode === 'truNew') {
+      const nc = getNewCards(pool);
+      sessionQueue = shuffle(nc).slice(0, NEW_CARDS_PER_SESSION);
       if (sessionQueue.length === 0) {
-        alert('No new cards available! All verses have been started.');
+        alert(isTru ? 'No new truths available!' : 'No new cards available! All verses have been started.');
         return;
       }
     }
@@ -231,7 +246,7 @@
 
     const card = sessionQueue[sessionIndex];
     const srs = getCardSRS(card.id);
-    revealed = false;
+    revealPhase = 0;
 
     // Progress
     document.getElementById('review-progress').textContent =
@@ -239,17 +254,31 @@
     document.getElementById('review-progress-bar').style.width =
       ((sessionIndex + 1) / sessionQueue.length * 100) + '%';
 
-    // Card front - verse text
-    document.getElementById('card-verse-text').innerHTML = formatVerseText(card.text);
-
-    // Prepare citation (hidden)
-    document.getElementById('card-citation').textContent = formatCitation(card);
-
-    // Reset reveal state
+    // Reset all elements
     document.getElementById('card-reveal').style.display = 'none';
     document.getElementById('rating-buttons').style.display = 'none';
-    document.getElementById('tap-hint').style.display = 'block';
     document.getElementById('flashcard').classList.remove('revealing');
+    document.getElementById('card-tru-details').style.display = 'none';
+    document.getElementById('card-truth-section').style.display = 'none';
+    document.getElementById('card-kp-section').style.display = 'none';
+
+    if (activeCardType === 'tru') {
+      // TRU MODE - Phase 1: Show truth title only
+      document.getElementById('card-tru-title').textContent = card.title;
+      document.getElementById('card-tru-title').style.display = 'block';
+      document.getElementById('card-verse-text').innerHTML = '';
+      document.getElementById('card-verse-text').style.display = 'none';
+      document.getElementById('tap-hint').textContent = 'Tap to reveal verse';
+      document.getElementById('tap-hint').style.display = 'block';
+    } else {
+      // VERSE MODE - existing behavior
+      document.getElementById('card-tru-title').style.display = 'none';
+      document.getElementById('card-verse-text').style.display = 'block';
+      document.getElementById('card-verse-text').innerHTML = formatVerseText(card.text);
+      document.getElementById('card-citation').textContent = formatCitation(card);
+      document.getElementById('tap-hint').textContent = 'Tap to reveal citation';
+      document.getElementById('tap-hint').style.display = 'block';
+    }
 
     // Interval hints
     document.getElementById('rate-hard-time').textContent = SM2.nextIntervalText(srs, 1);
@@ -260,8 +289,48 @@
   }
 
   function advanceCard() {
-    if (!revealed) {
-      revealed = true;
+    const maxPhase = activeCardType === 'tru' ? 2 : 1;
+    if (revealPhase >= maxPhase) return;
+
+    if (activeCardType === 'tru') {
+      const card = sessionQueue[sessionIndex];
+      if (revealPhase === 0) {
+        // Phase 0 -> 1: Reveal verse content
+        revealPhase = 1;
+        document.getElementById('card-verse-text').innerHTML = formatVerseText(card.verseText);
+        document.getElementById('card-verse-text').style.display = 'block';
+        document.getElementById('card-verse-text').style.animation = 'slideUp 0.3s ease';
+        document.getElementById('tap-hint').textContent = 'Tap to reveal citation & key points';
+      } else if (revealPhase === 1) {
+        // Phase 1 -> 2: Reveal citation + key points + rating
+        revealPhase = 2;
+        document.getElementById('tap-hint').style.display = 'none';
+        document.getElementById('flashcard').classList.add('revealing');
+
+        document.getElementById('card-citation').textContent = formatCitation(card);
+        document.getElementById('card-reveal').style.display = 'block';
+        document.getElementById('card-reveal').style.animation = 'slideUp 0.3s ease';
+
+        // Show TRU details
+        const detailsEl = document.getElementById('card-tru-details');
+        detailsEl.style.display = 'block';
+        detailsEl.style.animation = 'slideUp 0.3s ease';
+
+        if (card.truth) {
+          document.getElementById('card-truth').textContent = card.truth;
+          document.getElementById('card-truth-section').style.display = 'block';
+        }
+        if (card.keyPoints && card.keyPoints.length > 0) {
+          document.getElementById('card-keypoints').innerHTML =
+            card.keyPoints.map(kp => '<li>' + escHtml(kp) + '</li>').join('');
+          document.getElementById('card-kp-section').style.display = 'block';
+        }
+
+        document.getElementById('rating-buttons').style.display = 'flex';
+      }
+    } else {
+      // Verse mode - single reveal
+      revealPhase = 1;
       document.getElementById('tap-hint').style.display = 'none';
       document.getElementById('flashcard').classList.add('revealing');
       document.getElementById('card-reveal').style.display = 'block';
@@ -303,7 +372,9 @@
     const pct = sessionStats.reviewed > 0
       ? Math.round(sessionStats.correct / sessionStats.reviewed * 100) : 0;
     document.getElementById('session-summary').textContent =
-      'You remembered ' + pct + '% of the verses. Keep going!';
+      activeCardType === 'tru'
+        ? 'You recalled ' + pct + '% of the truths correctly. Keep going!'
+        : 'You remembered ' + pct + '% of the verses. Keep going!';
 
     showScreen('session-complete');
   }
@@ -608,6 +679,8 @@
     document.getElementById('btn-new').addEventListener('click', () => startSession('new'));
     document.getElementById('btn-feed').addEventListener('click', startFeed);
     document.getElementById('btn-browse').addEventListener('click', showBrowse);
+    document.getElementById('btn-tru-review').addEventListener('click', () => startSession('truReview'));
+    document.getElementById('btn-tru-new').addEventListener('click', () => startSession('truNew'));
 
     // Back buttons
     document.getElementById('btn-back-review').addEventListener('click', () => {
@@ -673,8 +746,9 @@
     // Keyboard shortcuts for review
     document.addEventListener('keydown', (e) => {
       if (!document.getElementById('review').classList.contains('active')) return;
-      if (e.code === 'Space' && !revealed) { e.preventDefault(); advanceCard(); }
-      else if (revealed) {
+      const maxPhase = activeCardType === 'tru' ? 2 : 1;
+      if (e.code === 'Space' && revealPhase < maxPhase) { e.preventDefault(); advanceCard(); }
+      else if (revealPhase >= maxPhase) {
         if (e.key === '1') rateCard(0);
         else if (e.key === '2') rateCard(1);
         else if (e.key === '3') rateCard(2);
@@ -690,7 +764,8 @@
     }, { passive: true });
     cardEl.addEventListener('touchend', (e) => {
       const diff = touchStartY - e.changedTouches[0].clientY;
-      if (diff > 60 && !revealed) advanceCard();
+      const maxPhase = activeCardType === 'tru' ? 2 : 1;
+      if (diff > 60 && revealPhase < maxPhase) advanceCard();
     }, { passive: true });
 
     // Feed infinite scroll
@@ -707,7 +782,14 @@
 
     try {
       const resp = await fetch('data.json');
-      allCards = await resp.json();
+      const data = await resp.json();
+      if (Array.isArray(data)) {
+        allCards = data;
+        truCards = [];
+      } else {
+        allCards = data.verseCards || [];
+        truCards = data.truCards || [];
+      }
     } catch (e) {
       console.error('Failed to load card data:', e);
       document.querySelector('.splash-content p').textContent = 'Failed to load data. Run build.js first.';
